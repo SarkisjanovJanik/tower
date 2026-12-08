@@ -76,7 +76,7 @@ func (s *Service) StartRound(ctx context.Context, playerID, idempotencyKey, bet,
 	if err != nil {
 		return Round{}, err
 	}
-	now := s.now().UTC()
+	now := s.timestamp()
 	rec, created, err := s.repo.CreateRound(ctx, Record{
 		ID:             s.newID(),
 		PlayerID:       playerID,
@@ -157,7 +157,7 @@ func (s *Service) ensurePlayable(ctx context.Context, rec Record) (Record, error
 func (s *Service) applyAction(ctx context.Context, prev Record, g game.Round) (Round, error) {
 	next := prev
 	next.Game = g
-	next.UpdatedAt = s.now().UTC()
+	next.UpdatedAt = s.timestamp()
 	if g.Status == game.CashedOut {
 		next.WalletStatus = CreditPending
 	}
@@ -207,7 +207,7 @@ func (s *Service) settleCredit(ctx context.Context, rec Record) (Record, error) 
 func (s *Service) settle(ctx context.Context, prev Record, status WalletStatus) (Record, error) {
 	next := prev
 	next.WalletStatus = status
-	next.UpdatedAt = s.now().UTC()
+	next.UpdatedAt = s.timestamp()
 	rec, err := s.repo.UpdateRound(ctx, prev, next)
 	if !errors.Is(err, ErrConflict) {
 		return rec, err
@@ -220,6 +220,10 @@ func (s *Service) settle(ctx context.Context, prev Record, status WalletStatus) 
 		return Record{}, ErrConflict
 	}
 	return current, nil
+}
+
+func (s *Service) timestamp() time.Time {
+	return s.now().UTC().Truncate(time.Microsecond)
 }
 
 func debitTxID(roundID string) string {

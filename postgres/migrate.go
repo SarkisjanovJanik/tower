@@ -5,7 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"sort"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -18,7 +18,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("postgres: list migrations: %w", err)
 	}
-	sort.Strings(files)
+	slices.Sort(files)
 	for _, name := range files {
 		sql, err := migrations.ReadFile(name)
 		if err != nil {

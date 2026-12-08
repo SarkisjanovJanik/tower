@@ -30,7 +30,7 @@ CREATE INDEX IF NOT EXISTS rounds_player_history_idx
     ON rounds (player_id, created_at DESC, id DESC);
 
 CREATE INDEX IF NOT EXISTS rounds_wallet_pending_idx
-    ON rounds (updated_at)
+    ON rounds (created_at)
     WHERE wallet_status IN ('DEBIT_PENDING', 'CREDIT_PENDING');
 
 CREATE TABLE IF NOT EXISTS round_idempotency (

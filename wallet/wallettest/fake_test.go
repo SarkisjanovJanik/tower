@@ -23,7 +23,7 @@ func newFake(t *testing.T) *Fake {
 func TestDebitIsIdempotentByTxID(t *testing.T) {
 	f := newFake(t)
 	ctx := context.Background()
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if err := f.Debit(ctx, "bet:r1", player, 100); err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +39,7 @@ func TestDebitIsIdempotentByTxID(t *testing.T) {
 func TestCreditIsIdempotentByTxID(t *testing.T) {
 	f := newFake(t)
 	ctx := context.Background()
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if err := f.Credit(ctx, "win:r1", player, 250); err != nil {
 			t.Fatal(err)
 		}
@@ -57,6 +57,27 @@ func TestDebitInsufficientFundsMovesNothing(t *testing.T) {
 	}
 	if got := f.Balance(player); got != 1000 {
 		t.Fatalf("balance = %s, want 10.00", got)
+	}
+}
+
+func TestRejectedDebitStaysRejectedForItsTxID(t *testing.T) {
+	f := newFake(t)
+	ctx := context.Background()
+	if err := f.Debit(ctx, "bet:r1", player, 1001); !errors.Is(err, wallet.ErrInsufficientFunds) {
+		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
+	}
+	f.SetBalance(player, 5000)
+	if err := f.Debit(ctx, "bet:r1", player, 1001); !errors.Is(err, wallet.ErrInsufficientFunds) {
+		t.Fatalf("retry after top-up: err = %v, want ErrInsufficientFunds", err)
+	}
+	if err := f.Rollback(ctx, "bet:r1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Balance(player); got != 5000 || f.Applied(OpDebit) != 0 {
+		t.Fatalf("balance = %s, applied debits = %d; want 50.00 and 0", got, f.Applied(OpDebit))
+	}
+	if err := f.Debit(ctx, "bet:r2", player, 1001); err != nil {
+		t.Fatalf("new txID: %v", err)
 	}
 }
 
@@ -137,7 +158,7 @@ func TestRollbackRefundsOnce(t *testing.T) {
 	if err := f.Debit(ctx, "bet:r1", player, 100); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if err := f.Rollback(ctx, "bet:r1"); err != nil {
 			t.Fatal(err)
 		}
@@ -180,14 +201,12 @@ func TestConcurrentDebitsWithSameTxIDMoveMoneyOnce(t *testing.T) {
 	f := newFake(t)
 	ctx := context.Background()
 	var wg sync.WaitGroup
-	for i := 0; i < 50; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 50 {
+		wg.Go(func() {
 			if err := f.Debit(ctx, "bet:r1", player, 100); err != nil {
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if got := f.Balance(player); got != 900 {

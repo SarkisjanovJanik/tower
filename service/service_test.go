@@ -114,7 +114,7 @@ func (e *env) pick(t *testing.T, roundID string, tile int) service.Round {
 func (e *env) climb(t *testing.T, roundID string, levels int) service.Round {
 	t.Helper()
 	var r service.Round
-	for level := 0; level < levels; level++ {
+	for level := range levels {
 		r = e.pick(t, roundID, safeTile(level))
 	}
 	return r
@@ -153,6 +153,16 @@ func TestRule1SameKeyReturnsSameRoundAndDebitsOnce(t *testing.T) {
 	e.assertBalance(t, "999.00")
 	if got := e.wallet.Applied(wallettest.OpDebit); got != 1 {
 		t.Fatalf("debits applied = %d, want 1", got)
+	}
+}
+
+func TestRule1ReplayReturnsSameCreatedAtAsFirstResponse(t *testing.T) {
+	e := newEnv(t)
+	e.clock.Set(day1.Add(123456789 * time.Nanosecond))
+	first := e.start(t, "k1", "1.00")
+	replay := e.start(t, "k1", "1.00")
+	if !first.CreatedAt.Equal(replay.CreatedAt) {
+		t.Fatalf("created at differs: %s vs %s", first.CreatedAt, replay.CreatedAt)
 	}
 }
 
@@ -388,7 +398,7 @@ func TestRule4InsufficientFundsTakesNoMoneyAndFreesSlot(t *testing.T) {
 	e := newEnv(t)
 	e.wallet.SetBalance(e.player, 50)
 	ctx := context.Background()
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if _, err := e.svc.StartRound(ctx, e.player, "k1", "1.00", "EASY", clientSeed); !errors.Is(err, service.ErrInsufficientFunds) {
 			t.Fatalf("attempt %d: err = %v, want ErrInsufficientFunds", i, err)
 		}
@@ -626,7 +636,7 @@ func TestRule3PickAndCashOutReadingSameVersionApplyExactlyOne(t *testing.T) {
 
 func TestRule3PicksOnPendingDebitApplyExactlyOne(t *testing.T) {
 	const n = 20
-	for attempt := 0; attempt < 5; attempt++ {
+	for range 5 {
 		e := newEnv(t)
 		e.wallet.InjectFault(wallettest.OpDebit, wallettest.TimeoutAfterApply)
 		if _, err := e.svc.StartRound(context.Background(), e.player, "k1", "1.00", "EASY", clientSeed); !errors.Is(err, service.ErrWalletUnavailable) {
@@ -701,12 +711,10 @@ func concurrently(n int, call func(i int) (service.Round, error)) []result {
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for i := range results {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			results[i].round, results[i].err = call(i)
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

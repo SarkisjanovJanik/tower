@@ -98,7 +98,7 @@ func (r Round) validateHistory() error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidRound, err)
 	}
-	for level := 0; level < r.Level; level++ {
+	for level := range r.Level {
 		if r.Picks[level] == traps[level] {
 			return fmt.Errorf("%w: pick at level %d is a trap but the round continued", ErrInvalidRound, level)
 		}

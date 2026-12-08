@@ -39,6 +39,7 @@ type tx struct {
 	op         Op
 	playerID   string
 	amount     money.Money
+	rejected   bool
 	rolledBack bool
 }
 
@@ -90,7 +91,7 @@ func (f *Fake) Applied(op Op) int {
 	defer f.mu.Unlock()
 	n := 0
 	for _, t := range f.txs {
-		if t.op == op {
+		if t.op == op && !t.rejected {
 			n++
 		}
 	}
@@ -110,6 +111,7 @@ func (f *Fake) Debit(ctx context.Context, txID, playerID string, amount money.Mo
 			return ErrUnknownPlayer
 		}
 		if balance < amount {
+			f.txs[txID] = &tx{op: OpDebit, playerID: playerID, amount: amount, rejected: true}
 			return wallet.ErrInsufficientFunds
 		}
 		f.balances[playerID] = balance - amount
@@ -151,6 +153,10 @@ func (f *Fake) Rollback(ctx context.Context, txID string) error {
 		}
 		if prev.op != OpDebit {
 			return fmt.Errorf("%w: rollback of %s", ErrTxConflict, prev.op)
+		}
+		if prev.rejected {
+			prev.rolledBack = true
+			return nil
 		}
 		if !prev.rolledBack {
 			balance := f.balances[prev.playerID]
@@ -199,6 +205,9 @@ func checkReplay(prev *tx, op Op, playerID string, amount money.Money) error {
 	}
 	if prev.op != op || prev.playerID != playerID || prev.amount != amount {
 		return ErrTxConflict
+	}
+	if prev.rejected {
+		return wallet.ErrInsufficientFunds
 	}
 	return nil
 }

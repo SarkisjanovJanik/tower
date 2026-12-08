@@ -33,6 +33,10 @@ func (s *Store) CreateRound(ctx context.Context, rec service.Record) (service.Re
 	if err := rec.Validate(); err != nil {
 		return service.Record{}, false, err
 	}
+	if rec.WalletStatus != service.DebitPending || rec.Version != 0 {
+		return service.Record{}, false, fmt.Errorf("%w: a new round must be %s at version 0",
+			service.ErrInvalidRecord, service.DebitPending)
+	}
 	var stored service.Record
 	created := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

@@ -208,11 +208,9 @@ func TestUpdateRoundIsCompareAndSwap(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make([]error, 10)
 	for i := range results {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, results[i] = store.UpdateRound(ctx, prev, next)
-		}()
+		})
 	}
 	wg.Wait()
 
@@ -371,6 +369,20 @@ func TestCreateRejectsInvalidRecord(t *testing.T) {
 	assertIdempotencyKeys(t, player, 0)
 }
 
+func TestCreateRejectsRoundThatIsNotNew(t *testing.T) {
+	player := newPlayer()
+	debited := newRecord(t, player, "k1", day1)
+	debited.WalletStatus = service.Debited
+	versioned := newRecord(t, player, "k2", day1)
+	versioned.Version = 1
+	for name, rec := range map[string]service.Record{"already debited": debited, "version 1": versioned} {
+		if _, _, err := store.CreateRound(context.Background(), rec); !errors.Is(err, service.ErrInvalidRecord) {
+			t.Fatalf("%s: err = %v, want ErrInvalidRecord", name, err)
+		}
+	}
+	assertIdempotencyKeys(t, player, 0)
+}
+
 func TestDatabaseRejectsInconsistentStatesDirectly(t *testing.T) {
 	ctx := context.Background()
 	rec := mustCreate(t, newRecord(t, newPlayer(), "k1", day1))
@@ -428,13 +440,11 @@ func createConcurrently(t *testing.T, n int, build func(i int) service.Record) [
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for i := range records {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			rec, created, err := store.CreateRound(ctx, records[i])
 			results[i] = createResult{rec: rec, created: created, err: err}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

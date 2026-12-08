@@ -108,7 +108,7 @@ func TestValidateClientSeed(t *testing.T) {
 
 func TestTrapPositionInRange(t *testing.T) {
 	for _, tiles := range []int{2, 3, 4} {
-		for i := 0; i < 200; i++ {
+		for i := range 200 {
 			seed := HashServerSeed(strconv.Itoa(i))
 			traps, err := TrapPositions(seed, "range-check", tiles, 10)
 			if err != nil {

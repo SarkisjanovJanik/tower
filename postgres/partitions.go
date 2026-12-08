@@ -10,7 +10,7 @@ import (
 
 func EnsureDailyPartitions(ctx context.Context, pool *pgxpool.Pool, from time.Time, days int) error {
 	start := truncateToDay(from)
-	for i := 0; i < days; i++ {
+	for i := range days {
 		day := start.AddDate(0, 0, i)
 		sql := fmt.Sprintf(
 			`CREATE TABLE IF NOT EXISTS %s PARTITION OF rounds FOR VALUES FROM ('%s') TO ('%s')`,

@@ -89,7 +89,7 @@ const (
 func playStrategy(t *testing.T, d Difficulty, cashOutLevel, rounds int) (paid, staked int64) {
 	t.Helper()
 	const bet = money.Money(100)
-	for i := 0; i < rounds; i++ {
+	for i := range rounds {
 		seed := fair.HashServerSeed(fmt.Sprintf("monte-carlo:%s:%d:%d", d, cashOutLevel, i))
 		r, err := NewRound(d, bet, seed, "monte-carlo")
 		if err != nil {

@@ -120,7 +120,7 @@ func TestCashOutPayout(t *testing.T) {
 				t.Fatal(err)
 			}
 			r := newEasyRound(t, bet)
-			for level := 0; level < c.safeLevels; level++ {
+			for level := range c.safeLevels {
 				r = mustPick(t, r, safeTile(easyTraps[level]))
 			}
 			m, err := r.CurrentMultiplier()
@@ -144,7 +144,7 @@ func TestCashOutPayout(t *testing.T) {
 
 func TestClearingLastLevelCashesOutAutomatically(t *testing.T) {
 	r := newEasyRound(t, 100)
-	for level := 0; level < Levels; level++ {
+	for level := range Levels {
 		r = mustPick(t, r, safeTile(easyTraps[level]))
 	}
 	if r.Status != CashedOut || r.Level != Levels || r.Payout.String() != "17.22" {
@@ -283,7 +283,7 @@ func TestMediumTileRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for tile := 0; tile <= 2; tile++ {
+	for tile := range 3 {
 		if _, err := r.Pick(tile); err != nil {
 			t.Fatalf("Pick(%d) on MEDIUM: %v", tile, err)
 		}
@@ -298,7 +298,7 @@ func TestMediumTileRange(t *testing.T) {
 
 func TestLoseAfterSeveralSafeLevels(t *testing.T) {
 	r := newEasyRound(t, 100)
-	for level := 0; level < 4; level++ {
+	for level := range 4 {
 		r = mustPick(t, r, safeTile(easyTraps[level]))
 	}
 	r = mustPick(t, r, easyTraps[4])
@@ -310,7 +310,7 @@ func TestLoseAfterSeveralSafeLevels(t *testing.T) {
 
 func TestTrapOnLastLevelLosesInsteadOfAutoCashOut(t *testing.T) {
 	r := newEasyRound(t, 100)
-	for level := 0; level < Levels-1; level++ {
+	for level := range Levels - 1 {
 		r = mustPick(t, r, safeTile(easyTraps[level]))
 	}
 	r = mustPick(t, r, easyTraps[Levels-1])
