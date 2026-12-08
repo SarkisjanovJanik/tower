@@ -56,3 +56,5 @@ kept without checking it against the task, by hand calculation or by a test. Cas
 - Game math is fixed in code, not configuration: provably fair verification and certification
   depend on it; a different RTP would be a new, versioned math.
 - Trap positions are never stored in the round; they are recomputed from the seeds.
+- `CASHED_OUT` is the game result; the payout is confirmed only when the wallet status is
+  `CREDITED`.
