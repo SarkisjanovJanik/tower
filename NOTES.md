@@ -1,5 +1,24 @@
 # NOTES
 
+## 1. Rules 1–4
+
+A round has two states: the game (`ACTIVE`, `LOST`, `CASHED_OUT`) and the money (`DEBIT_PENDING` →
+`DEBITED` | `DEBIT_REJECTED`, `CREDIT_PENDING` → `CREDITED`). Wallet tx ids are deterministic:
+`bet:<roundID>`, `win:<roundID>`.
+
+1. **Idempotent start:** the key is the primary key of `round_idempotency`, inserted in the same
+   transaction as the round; a repeat returns the stored round and debits with the same tx id.
+2. **One active round:** primary key `player_id` in `active_rounds`, same transaction; the row is
+   deleted only when the money is settled, so a pending payout also blocks a new round.
+3. **One action, one payout:** every update is a CAS on `version`, checked by
+   `ValidateTransition` (money only forward, game changes by one action). Of requests that read the
+   same version one wins, the rest get `ErrConflict`. Without `expectedLevel` in `Pick`, a second
+   click that reads the round after the first commit is a legitimate next move.
+4. **Wallet timeouts:** the intent (`DEBIT_PENDING`, or `CREDIT_PENDING` with the payout) is
+   committed before the wallet call; a timeout keeps it and returns `ErrWalletUnavailable`, and any
+   retry repeats the call with the same tx id. `Rollback` is never used: it could overtake a debit
+   still in flight.
+
 ## 2. Partitions
 
 `rounds` is `PARTITION BY RANGE (created_at)`, one partition per UTC day, primary key
@@ -17,6 +36,13 @@ non-partitioned tables: `round_idempotency (player_id, idempotency_key)` and
   runs out, inserts fail before any debit: no money moves, but the game is down. Alert below 7 days.
 - **Default partition: no.** Rows would silently pile up in it, and attaching the real partition
   later has to scan it. A loud failure plus the alert is safer.
+
+## 3. Crash right after a successful Debit
+
+The round is already committed as `DEBIT_PENDING`, so money is taken and the round exists. A retry
+of `StartRound` with the same key (or a `Pick`) repeats the debit with the same tx id, which the
+wallet does not apply twice, and the round becomes `DEBITED`. A reconciler (not implemented) would
+do the same for rows from the partial index on `*_PENDING` rows.
 
 ## 4. History at 1.8 billion rows
 
@@ -84,11 +110,20 @@ kept without checking it against the task, by hand calculation or by a test. Cas
    my review with exactly this counterexample. Fix: `Validate` replays the picks against the
    traps derived from the seeds (every cleared level must be safe, a LOST round must end on the
    trap); tests cover forged histories, and the repository validates every row it reads or writes.
+2. **Two actions from one read version.** While confirming a pending debit inside `Pick`, a CAS
+   conflict made `settle()` re-read the round and accept it if only the wallet status matched. Two
+   Picks that both read `DEBIT_PENDING` could then both succeed: the second re-read the state the
+   first had already moved and made another move. Noticed in my review by walking through the
+   interleaving. Fix: the re-read round is accepted only if the game is unchanged, otherwise
+   `ErrConflict`; a test holds 20 Picks until all read the same version (old code: 2–3 actions).
 
 ## 7. Skipped because of the time limit
 
 - Partition maintenance job and the history query (described above, not implemented).
 - Migration tool with a version table (goose); the embedded SQL is idempotent.
+- Reconciler for `*_PENDING` rows, wallet call timeouts and retries, `expectedLevel` in `Pick`.
+- A wallet that keeps failing leaves the round `DEBIT_PENDING` and blocks the player; closing it
+  safely needs a wallet status lookup by tx id, which the given interface does not have.
 
 ## Assumptions
 
@@ -97,4 +132,6 @@ kept without checking it against the task, by hand calculation or by a test. Cas
   depend on it; a different RTP would be a new, versioned math.
 - Trap positions are never stored in the round; they are recomputed from the seeds.
 - `CASHED_OUT` is the game result; the payout is confirmed only when the wallet status is
-  `CREDITED`.
+  `CREDITED` (`PayoutPending` in the public round).
+- A round waiting for its debit is shown as `PENDING`. `ErrInsufficientFunds` is final for that
+  tx id: the wallet will not apply the same debit later.
