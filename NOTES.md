@@ -1,5 +1,42 @@
 # NOTES
 
+## 5. RTP
+
+Strategy "always cash out after k safe levels", bet **1.00**. Exact values are computed with
+`big.Rat` (`game.ExactRTP`); percentages below are rounded to 4 decimals, exact fractions are
+printed by `go test -v -run TestExactRTPTable ./game`.
+
+| k | EASY | MEDIUM | HARD |
+|---|---|---|---|
+| 1 | 96.7500% | 96.6667% | 97.0000% |
+| 2 | 96.7500% | 96.8889% | 97.0000% |
+| 3 | 96.6094% | 96.8889% | 97.0000% |
+| 4 | 96.8203% | 96.9877% | 97.0000% |
+| 5 | 96.8203% | 96.9218% | 97.0000% |
+| 6 | 96.9983% | 96.9218% | 97.0000% |
+| 7 | 96.9093% | 96.9803% | 97.0000% |
+| 8 | 96.9093% | 96.9998% | 97.0000% |
+| 9 | 96.9343% | 96.9998% | 97.0000% |
+| 10 | 96.9719% | 96.9912% | 97.0000% |
+
+`RTP(k) = p^k × floor(bet × m(k)) / bet`, `m(k) = floor_2(0.97 / p^k)`.
+
+**Why not exactly 97%.** Every floor only removes money, so RTP ≤ 97% (tested for all
+difficulties, levels and boundary bets).
+- HARD: `0.97 × 2^k` always has at most two decimals, nothing is cut, RTP is exactly 97%.
+- EASY / MEDIUM: `0.97 × (4/3)^k` and `0.97 × 1.5^k` have more decimals; flooring the
+  multiplier cuts up to 0.01, i.e. a relative loss of up to `0.01 / m(k)`. It is largest for
+  small k (EASY k=3: 2.2993 → 2.29) and shrinks as the multiplier grows.
+- Small bets lose more: the payout is floored to cents again (EASY k=1, bet 0.10 pays 0.12, RTP
+  90%). The table uses 1.00, where the second floor has no effect.
+
+**Monte Carlo** (`TestMonteCarloRTPMatchesExact`) plays rounds through the engine for EASY k=1,
+EASY k=2, MEDIUM k=1, HARD k=1. Tolerance ±2 pp = 5σ: one round has `sd = m·sqrt(q(1−q))`,
+`q = p^k`, and `N = ceil((5·sd / 0.02)²)` rounds per case (19.5k–59k). Seeds are deterministic, so
+it cannot fail randomly (with random seeds: ~6·10⁻⁷). It fails for a broken game, checked by
+temporary mutations: traps drawn from n−1 tiles (RTP 73–85%), "cannot lose on level 0", inverted
+trap condition (EASY 32%, MEDIUM 48%). The multiplier formula itself is checked against `big.Rat`.
+
 ## 6. AI
 
 Tools: Claude Code for writing code and tests. I reviewed every package myself, and nothing was
